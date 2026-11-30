@@ -3,7 +3,8 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { LayoutDashboard, Package, ShoppingCart, Users, Boxes, UserCog, LogOut, ExternalLink } from 'lucide-react'
-import { getBrowserSupabase } from '@/lib/supabase/browser'
+import { getFirebaseAuth } from '@/lib/firebase/client'
+import { signOut as firebaseSignOut } from 'firebase/auth'
 
 const nav = [
   { href:'/dashboard', label:'Overview', icon:LayoutDashboard },
@@ -15,7 +16,7 @@ const nav = [
 ]
 export default function AdminShell({admin,children}:{admin:{name:string;email:string;role:string};children:ReactNode}) {
   const path=usePathname(), router=useRouter()
-  async function signOut(){await getBrowserSupabase().auth.signOut();router.replace('/login');router.refresh()}
+  async function signOut(){await fetch('/api/session/login',{method:'DELETE'});await firebaseSignOut(getFirebaseAuth());router.replace('/login');router.refresh()}
   return <div className="admin-app">
     <aside className="sidebar">
       <Link href="/dashboard" className="brand"><span className="brand-mark small">O</span><span><b>ORO</b><small>OPERATIONS</small></span></Link>
