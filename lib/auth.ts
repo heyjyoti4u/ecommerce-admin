@@ -1,27 +1,33 @@
 import 'server-only'
-import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
-import { getAdminSupabase, getPublicSupabaseConfig } from '@/lib/supabase/admin'
+import { verifyFirebaseSessionCookie } from '@/lib/firebase/admin'
+import { getAdminSupabase } from '@/lib/supabase/admin'
+
+const SESSION_COOKIE = '__session'
 
 export async function getCurrentAdmin() {
   const cookieStore = await cookies()
-  const { url, anon } = getPublicSupabaseConfig()
-  const authClient = createServerClient(url, anon, {
-    cookies: {
-      getAll: () => cookieStore.getAll(),
-      setAll: (values) => {
-        try { values.forEach(({ name, value, options }) => cookieStore.set(name, value, options)) } catch {}
-      },
-    },
-  })
-  const { data: { user }, error } = await authClient.auth.getUser()
-  if (error || !user) return null
+  const decoded = await verifyFirebaseSessionCookie(cookieStore.get(SESSION_COOKIE)?.value ?? '')
+  if (!decoded?.uid) return null
 
-  const admin = getAdminSupabase()
-  const { data: staff } = await admin.from('admin_users').select('user_id,role').eq('user_id', user.id).maybeSingle()
+  const db = getAdminSupabase()
+  const { data: staff } = await db.from('firebase_admin_users')
+    .select('firebase_uid,email,role')
+    .eq('firebase_uid', decoded.uid)
+    .maybeSingle()
   if (!staff) return null
-  const { data: profile } = await admin.from('customer_profiles').select('id,email,full_name').eq('user_id', user.id).maybeSingle()
-  return { id: user.id, email: user.email ?? '', name: profile?.full_name || user.email || 'ORO staff', role: staff.role }
+
+  const { data: profile } = await db.from('customer_profiles')
+    .select('full_name')
+    .eq('firebase_uid', decoded.uid)
+    .maybeSingle()
+
+  return {
+    id: decoded.uid,
+    email: decoded.email ?? staff.email,
+    name: profile?.full_name || decoded.name || decoded.email || 'ORO staff',
+    role: staff.role,
+  }
 }
 
 export async function requireAdmin() {
