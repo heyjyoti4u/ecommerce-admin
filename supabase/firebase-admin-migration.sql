@@ -19,6 +19,47 @@ create policy "Firebase staff can read own role"
 on public.firebase_admin_users for select to authenticated
 using (firebase_uid = (select auth.jwt()->>'sub'));
 
+-- Firebase staff can upload/update/delete product images using their Firebase JWT.
+drop policy if exists "Staff can upload ORO product images" on storage.objects;
+create policy "Firebase staff can upload ORO product images"
+on storage.objects for insert to authenticated
+with check (
+  bucket_id='product-images'
+  and exists (
+    select 1 from public.firebase_admin_users a
+    where a.firebase_uid=(select auth.jwt()->>'sub')
+  )
+);
+
+drop policy if exists "Staff can update ORO product images" on storage.objects;
+create policy "Firebase staff can update ORO product images"
+on storage.objects for update to authenticated
+using (
+  bucket_id='product-images'
+  and exists (
+    select 1 from public.firebase_admin_users a
+    where a.firebase_uid=(select auth.jwt()->>'sub')
+  )
+)
+with check (
+  bucket_id='product-images'
+  and exists (
+    select 1 from public.firebase_admin_users a
+    where a.firebase_uid=(select auth.jwt()->>'sub')
+  )
+);
+
+drop policy if exists "Staff can delete ORO product images" on storage.objects;
+create policy "Firebase staff can delete ORO product images"
+on storage.objects for delete to authenticated
+using (
+  bucket_id='product-images'
+  and exists (
+    select 1 from public.firebase_admin_users a
+    where a.firebase_uid=(select auth.jwt()->>'sub')
+  )
+);
+
 commit;
 
 -- Add the initial owner only after their Firebase account exists and email is verified:
