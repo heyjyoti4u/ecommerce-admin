@@ -11,13 +11,15 @@ function validate(body:any, creating:boolean) {
  const sizes=Array.isArray(body.sizes)?body.sizes.map((v:any)=>text(v,40)).filter(Boolean):[]
  const colors=Array.isArray(body.colors)?body.colors.map((v:any)=>text(v,40)).filter(Boolean):[]
  const images=body.variant_images&&typeof body.variant_images==='object'&&!Array.isArray(body.variant_images)?body.variant_images:{}
+ const galleryImages=Array.isArray(body.gallery_images)?body.gallery_images:[]
  const inventory=Array.isArray(body.inventory)?body.inventory:[]
  if(creating&&!/^[a-z0-9-]{2,80}$/.test(id))throw new Error('Product ID must use lowercase letters, numbers and hyphens.')
  if(!name||!categories.includes(category)||!Number.isFinite(price)||price<0||!text(body.image)||!text(body.alt,300)||!text(body.description,2000)||!sizes.length||!colors.length)throw new Error('Complete all required product fields.')
+ if(galleryImages.some((url:any)=>typeof url!=='string'||!url.trim()||url.length>1600))throw new Error('Invalid additional product gallery image.')
  if(oldPrice!==null&&(!Number.isFinite(oldPrice)||oldPrice<price))throw new Error('Compare-at price must be higher than selling price.')
  for(const [color,urls] of Object.entries(images)){if(!colors.includes(color)||!Array.isArray(urls)||(urls as any[]).some(url=>typeof url!=='string'||url.length>1600))throw new Error('Invalid variant image gallery.')}
  for(const row of inventory){if(!sizes.includes(row.size)||!colors.includes(row.color)||(row.stock_on_hand!==null&&(!Number.isInteger(Number(row.stock_on_hand))||Number(row.stock_on_hand)<0)))throw new Error('Invalid stock row.')}
- return {id,name,category,price,old_price:oldPrice,image:text(body.image),alt:text(body.alt,300),description:text(body.description,2000),sizes,colors,badge:text(body.badge,80)||null,variant_images:images,active:Boolean(body.active),inventory}
+ return {id,name,category,price,old_price:oldPrice,image:text(body.image),alt:text(body.alt,300),description:text(body.description,2000),sizes,colors,badge:text(body.badge,80)||null,variant_images:images,gallery_images:galleryImages,active:Boolean(body.active),inventory}
 }
 async function save(body:any,creating:boolean) {
  await requireAdmin()
