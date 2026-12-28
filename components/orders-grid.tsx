@@ -3,8 +3,8 @@
 import { useMemo, useState } from 'react'
 import { Search, Save, MessageCircle, Package, Truck, UserRound, CalendarDays, IndianRupee } from 'lucide-react'
 import { formatINR } from '@/lib/format'
+import { allowedNext, stages } from '@/lib/order-status'
 
-const stages = ['pending_payment', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled']
 const labels: Record<string, string> = { pending_payment: 'Payment pending', confirmed: 'Accepted', processing: 'Processing', shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled' }
 
 export default function OrdersGrid({ initialOrders }: { initialOrders: any[] }) {
@@ -74,10 +74,14 @@ function OrderCard({ order: o, busy, save }: { order: any; busy: boolean; save: 
       </section>
       <section className="order-info-block order-fulfilment">
         <h3><Truck size={15}/> Fulfilment</h3>
-        <label>Status<select value={status} onChange={e => setStatus(e.target.value)}>{stages.map(s => <option key={s} value={s}>{labels[s]}</option>)}</select></label>
+        <label>Status<select value={status} onChange={e => setStatus(e.target.value)}>{stages.filter(s => s === o.status || allowedNext[o.status]?.includes(s)).map(s => <option key={s} value={s}>{labels[s]}</option>)}</select></label>
         <label>Courier partner<input placeholder="e.g. Delhivery" value={courier} onChange={e => setCourier(e.target.value)} /></label>
         <label>Tracking number<input placeholder="Enter tracking ID" value={tracking} onChange={e => setTracking(e.target.value)} /></label>
-        <button className="primary-button order-save" disabled={busy} onClick={() => save(o.id, { status, courier_partner: courier, tracking_number: tracking })}><Save size={15}/>{busy ? 'Saving…' : 'Save changes'}</button>
+        <button className="primary-button order-save" disabled={busy} onClick={() => {
+          const refunds = status === 'cancelled' && status !== o.status && o.payment_method !== 'cod' && o.payment_status === 'paid'
+          if (status === 'cancelled' && status !== o.status && !window.confirm(refunds ? `Cancel ${o.order_number} and refund ${formatINR(Number(o.total))} to the customer?` : `Cancel ${o.order_number}?`)) return
+          save(o.id, { status, courier_partner: courier, tracking_number: tracking })
+        }}><Save size={15}/>{busy ? 'Saving…' : 'Save changes'}</button>
       </section>
       <section className="order-info-block order-whatsapp">
         <h3><MessageCircle size={15}/> Customer messages</h3>

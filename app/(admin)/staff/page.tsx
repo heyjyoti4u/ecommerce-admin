@@ -1,6 +1,29 @@
-import { getAdminSupabase } from '@/lib/supabase/admin'
-import { getCurrentAdmin } from '@/lib/auth'
 import { redirect } from 'next/navigation'
+import { requirePageAdmin } from '@/lib/auth'
+import { getAdminSupabase } from '@/lib/supabase/admin'
 import StaffInviteForm from '@/components/staff-invite-form'
-export const dynamic='force-dynamic'
-export default async function StaffPage(){const actor=await getCurrentAdmin();if(!actor||!['owner','admin'].includes(actor.role))redirect('/dashboard');const {data,error}=await getAdminSupabase().from('admin_users').select('user_id,role,created_at').order('created_at');if(error)throw new Error(error.message);return <div className="page-wrap"><div className="page-heading"><div><p className="eyebrow">ACCESS CONTROL</p><h1>Staff access</h1><p className="muted">Manage who can use ORO Operations.</p></div></div><section className="panel" style={{padding:22,marginBottom:18}}><h2 style={{fontFamily:'Georgia',fontWeight:400}}>Add an existing ORO account</h2><StaffInviteForm/></section><section className="panel"><div className="table-scroll"><table><thead><tr><th>User ID</th><th>Role</th><th>Added</th></tr></thead><tbody>{(data??[]).map(x=><tr key={x.user_id}><td><code>{x.user_id}</code></td><td>{x.role}</td><td>{new Date(x.created_at).toLocaleDateString('en-IN')}</td></tr>)}</tbody></table></div></section></div>}
+import RemoveStaffButton from '@/components/remove-staff-button'
+
+export const dynamic = 'force-dynamic'
+
+export default async function StaffPage() {
+  const actor = await requirePageAdmin()
+  if (!['owner', 'admin'].includes(actor.role)) redirect('/dashboard')
+  const db = getAdminSupabase()
+  const { data, error } = await db.from('admin_users').select('user_id,role,created_at').order('created_at')
+  if (error) throw new Error(error.message)
+  const { data: profiles } = await db.from('customer_profiles').select('user_id,email').in('user_id', (data ?? []).map((row) => row.user_id))
+  const emails = new Map((profiles ?? []).map((row) => [row.user_id, row.email]))
+  return <div className="page-wrap">
+    <div className="page-heading"><div><p className="eyebrow">ACCESS CONTROL</p><h1>Staff access</h1><p className="muted">Manage who can use ORO Operations.</p></div></div>
+    <section className="panel" style={{ padding: 22, marginBottom: 18 }}><h2 style={{ fontFamily: 'Georgia', fontWeight: 400 }}>Add or update a staff member</h2><StaffInviteForm /></section>
+    <section className="panel"><div className="table-scroll"><table>
+      <thead><tr><th>Account</th><th>Role</th><th>Added</th><th></th></tr></thead>
+      <tbody>{(data ?? []).map((row) => {
+        const name = emails.get(row.user_id) ?? row.user_id
+        const removable = row.user_id !== actor.id && row.role !== 'owner' && (row.role === 'staff' || actor.role === 'owner')
+        return <tr key={row.user_id}><td>{name}</td><td>{row.role}</td><td>{new Date(row.created_at).toLocaleDateString('en-IN')}</td><td>{removable && <RemoveStaffButton userId={row.user_id} name={name} />}</td></tr>
+      })}</tbody>
+    </table></div></section>
+  </div>
+}

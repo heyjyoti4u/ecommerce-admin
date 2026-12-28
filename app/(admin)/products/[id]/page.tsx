@@ -1,9 +1,12 @@
+import { requirePageAdmin } from '@/lib/auth'
 import { notFound } from 'next/navigation'
 import ProductForm from '@/components/product-form'
 import { getAdminSupabase } from '@/lib/supabase/admin'
 import DeleteButton from './delete-button'
 export const dynamic='force-dynamic'
 export default async function EditProductPage({params}:{params:Promise<{id:string}>}){
+  await requirePageAdmin()
+  
  const {id}=await params,db=getAdminSupabase()
  const {data,error}=await db.from('products').select('*').eq('id',id).maybeSingle()
  if(error)throw new Error(error.message);if(!data)notFound()

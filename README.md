@@ -11,6 +11,7 @@ This app connects to the **same Supabase project** as the ORO storefront. It rea
 - `SUPABASE_SERVICE_ROLE_KEY`: same project service-role key (server-only; never prefix with NEXT_PUBLIC)
 Staff access is assigned by an owner/admin from the Staff Access screen. The server checks `public.admin_users` on every protected request.
 - `NEXT_PUBLIC_STORE_URL`: storefront URL
+- `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` (server-only): same as the storefront, used to refund paid orders that are cancelled here
 
 Use the same Supabase Auth project. The dashboard checks the `admin_users` table for every protected request. Never share the service-role key with employees.
 
@@ -25,7 +26,14 @@ values ('YOUR_SUPABASE_AUTH_USER_UUID', 'owner')
 on conflict (user_id) do update set role = 'owner';
 ```
 
-4. Sign in to the admin app using that same email/password. From Staff Access, add employees after they have registered their own ORO account. Give them the `staff` role, not `admin`, unless they should manage staff access.
+4. The storefront signs customers in with Firebase, so its accounts have no usable dashboard password. Set the first owner's password once in the SQL Editor:
+
+```sql
+update auth.users set encrypted_password = extensions.crypt('A-LONG-PASSWORD', extensions.gen_salt('bf'))
+where email = 'you@example.com';
+```
+
+Add everyone else from Staff access, where you can set their password.
 
 ## Database compatibility
 Run `supabase/admin-dashboard.sql` in the existing ORO Supabase project after the storefront migrations. It adds a product-images Storage bucket and staff upload policies. It does not reset existing commerce data.

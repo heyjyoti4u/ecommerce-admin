@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/auth'
 import { getAdminSupabase } from '@/lib/supabase/admin'
-const valid=['pending_payment','confirmed','processing','shipped','delivered','cancelled']
-const allowed:Record<string,string[]>={pending_payment:['confirmed','cancelled'],confirmed:['processing','cancelled'],processing:['shipped','cancelled'],shipped:['delivered'],delivered:[],cancelled:[]}
+import { allowedNext as allowed, stages as valid } from '@/lib/order-status'
+import { ensureFullRefund, refundsConfigured } from '@/lib/razorpay'
 export async function PATCH(request:Request,{params}:{params:Promise<{id:string}>}) {
   try {
     const admin = await requireAdmin()
@@ -19,7 +19,7 @@ export async function PATCH(request:Request,{params}:{params:Promise<{id:string}
     // older databases still return the real order instead of a misleading 404.
     const { data: current, error: lookupError } = await db
       .from('orders')
-      .select('id,status,payment_status,payment_method,cod_whatsapp_status')
+      .select('id,order_number,total,status,payment_status,payment_method,cod_whatsapp_status,razorpay_payment_id')
       .eq('id', id)
       .maybeSingle()
 
@@ -38,6 +38,7 @@ export async function PATCH(request:Request,{params}:{params:Promise<{id:string}
 
     const patch: Record<string, string> = {}
     if (body.status !== undefined) patch.status = body.status
+    const changing = body.status !== undefined && body.status !== current.status
     if (whatsappStatus !== undefined) {
       if (current.payment_method !== 'cod') return NextResponse.json({ error: 'WhatsApp confirmation applies to COD orders only.' }, { status: 409 })
       patch.cod_whatsapp_status = whatsappStatus
@@ -48,17 +49,42 @@ export async function PATCH(request:Request,{params}:{params:Promise<{id:string}
       return NextResponse.json({ error: 'Add tracking ID before marking shipped.' }, { status: 400 })
     }
 
+    if (changing && body.status === 'delivered' && current.payment_method === 'cod' && current.payment_status === 'pending') {
+      patch.payment_status = 'paid' // cash was collected at the door
+    }
+    if (changing && body.status === 'cancelled') {
+      patch.cancelled_at = new Date().toISOString()
+      patch.cancellation_reason = 'Cancelled by the store'
+      const owesRefund = ['paid', 'refund_pending'].includes(current.payment_status) && current.payment_method !== 'cod'
+      if (owesRefund) {
+        if (admin.role !== 'owner' && admin.role !== 'admin') return NextResponse.json({ error: 'Only an owner or admin can cancel a paid order.' }, { status: 403 })
+        if (!current.razorpay_payment_id || !refundsConfigured()) {
+          return NextResponse.json({ error: 'This order is paid and cannot be refunded from here. Add the Razorpay keys to the admin app first.' }, { status: 409 })
+        }
+        const refund = await ensureFullRefund(current.razorpay_payment_id, Math.round(Number(current.total) * 100), current)
+        if (!['processed', 'pending'].includes(refund.status)) return NextResponse.json({ error: 'Razorpay has not confirmed the refund. The order was not cancelled.' }, { status: 502 })
+        patch.payment_status = refund.status === 'processed' ? 'refunded' : 'refund_pending'
+        patch.refund_id = refund.id
+      } else if (current.payment_method === 'upi' && current.payment_status === 'pending') {
+        patch.payment_status = 'failed'
+      }
+    }
+
+    // Only write if nobody changed the order meanwhile, so a cancelled order is never revived.
     const { data: order, error: updateError } = await db
       .from('orders')
       .update(patch)
       .eq('id', id)
+      .eq('status', current.status)
+      .eq('payment_status', current.payment_status)
       .select('id,order_number,status,payment_status,payment_method,cod_whatsapp_status,total,tracking_number,courier_partner,created_at')
-      .single()
+      .maybeSingle()
 
     if (updateError) {
       console.error('[admin/orders] Order update failed:', updateError.message)
       return NextResponse.json({ error: 'Order update failed. Please check the orders table permissions and columns.' }, { status: 500 })
     }
+    if (!order) return NextResponse.json({ error: 'This order changed while you were editing it. Refresh and try again.' }, { status: 409 })
     return NextResponse.json({ ok: true, order, updatedBy: admin.id })
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Could not update order'
