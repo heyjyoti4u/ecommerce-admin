@@ -1,10 +1,12 @@
 import 'server-only'
+import { cache } from 'react'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getAdminSupabase, getPublicSupabaseConfig } from '@/lib/supabase/admin'
 
-export async function getCurrentAdmin() {
+// cache(): the layout and the page share one lookup per request.
+export const getCurrentAdmin = cache(async () => {
   const cookieStore = await cookies()
   const { url, anon } = getPublicSupabaseConfig()
   const authClient = createServerClient(url, anon, {
@@ -19,11 +21,13 @@ export async function getCurrentAdmin() {
   if (error || !user) return null
 
   const admin = getAdminSupabase()
-  const { data: staff } = await admin.from('admin_users').select('user_id,role').eq('user_id', user.id).maybeSingle()
+  const [{ data: staff }, { data: profile }] = await Promise.all([
+    admin.from('admin_users').select('user_id,role').eq('user_id', user.id).maybeSingle(),
+    admin.from('customer_profiles').select('id,email,full_name').eq('user_id', user.id).maybeSingle(),
+  ])
   if (!staff) return null
-  const { data: profile } = await admin.from('customer_profiles').select('id,email,full_name').eq('user_id', user.id).maybeSingle()
   return { id: user.id, email: user.email ?? '', name: profile?.full_name || user.email || 'ORO staff', role: staff.role }
-}
+})
 
 /**
  * Every page must call this before it reads data. A check in the layout is not enough:
