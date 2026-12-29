@@ -40,7 +40,9 @@ export async function PATCH(request:Request,{params}:{params:Promise<{id:string}
     if (body.status !== undefined) patch.status = body.status
     const changing = body.status !== undefined && body.status !== current.status
     if (whatsappStatus !== undefined) {
-      if (current.payment_method !== 'cod') return NextResponse.json({ error: 'WhatsApp confirmation applies to COD orders only.' }, { status: 409 })
+      if (whatsappStatus === 'confirmed' && ['cancelled', 'pending_payment'].includes(current.status)) {
+        return NextResponse.json({ error: 'A cancelled or unpaid order cannot be approved.' }, { status: 409 })
+      }
       patch.cod_whatsapp_status = whatsappStatus
     }
     if (body.courier_partner !== undefined) patch.courier_partner = String(body.courier_partner).slice(0, 120)
