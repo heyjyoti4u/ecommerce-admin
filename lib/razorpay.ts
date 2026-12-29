@@ -28,3 +28,10 @@ export async function ensureFullRefund(paymentId: string, amountPaise: number, o
     body: JSON.stringify({ amount: amountPaise - refunded, notes: { order_id: order.id, order_number: order.order_number } }),
   })
 }
+
+/** Whether money is captured or held against a Razorpay order. Unknown without keys. */
+export async function hasLivePayment(razorpayOrderId: string | null | undefined) {
+  if (!razorpayOrderId || !refundsConfigured()) return false
+  const result = await razorpay<{ items?: Array<{ status: string }> }>(`orders/${razorpayOrderId}/payments`)
+  return (result.items ?? []).some((payment) => ['captured', 'authorized'].includes(payment.status))
+}

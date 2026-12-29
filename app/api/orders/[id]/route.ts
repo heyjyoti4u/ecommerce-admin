@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/auth'
 import { getAdminSupabase } from '@/lib/supabase/admin'
 import { allowedNext as allowed, stages as valid } from '@/lib/order-status'
-import { ensureFullRefund, refundsConfigured } from '@/lib/razorpay'
+import { canDeleteOrder } from '@/lib/order-delete'
+import { ensureFullRefund, hasLivePayment, refundsConfigured } from '@/lib/razorpay'
 export async function PATCH(request:Request,{params}:{params:Promise<{id:string}>}) {
   try {
     const admin = await requireAdmin()
@@ -90,6 +91,26 @@ export async function PATCH(request:Request,{params}:{params:Promise<{id:string}
     return NextResponse.json({ ok: true, order, updatedBy: admin.id })
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Could not update order'
+    return NextResponse.json({ error: message }, { status: message === 'UNAUTHORIZED' ? 401 : 400 })
+  }
+}
+
+export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const admin = await requireAdmin()
+    if (admin.role !== 'owner' && admin.role !== 'admin') return NextResponse.json({ error: 'Only an owner or admin can delete orders.' }, { status: 403 })
+    const { id } = await params
+    const db = getAdminSupabase()
+    const { data: order, error } = await db.from('orders').select('id,status,payment_status,razorpay_order_id').eq('id', id).maybeSingle()
+    if (error) return NextResponse.json({ error: 'Could not load this order.' }, { status: 500 })
+    if (!order) return NextResponse.json({ error: 'Order not found.' }, { status: 404 })
+    if (!canDeleteOrder(order)) return NextResponse.json({ error: 'Cancel the order first. Paid orders are refunded when cancelled.' }, { status: 409 })
+    if (await hasLivePayment(order.razorpay_order_id)) return NextResponse.json({ error: 'Razorpay shows money on this order. Refund it before deleting.' }, { status: 409 })
+    const { error: deleteError } = await db.from('orders').delete().eq('id', id).eq('status', 'cancelled').eq('payment_status', order.payment_status)
+    if (deleteError) return NextResponse.json({ error: 'Could not delete this order.' }, { status: 500 })
+    return NextResponse.json({ ok: true })
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'Could not delete the order'
     return NextResponse.json({ error: message }, { status: message === 'UNAUTHORIZED' ? 401 : 400 })
   }
 }

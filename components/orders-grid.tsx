@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react'
 import { Search, Save, MessageCircle, Package, Truck, UserRound, CalendarDays, IndianRupee } from 'lucide-react'
 import { confirmAction } from '@/lib/confirm'
+import CustomerEditor, { type CustomerDetails } from '@/components/customer-editor'
+import { canDeleteOrder } from '@/lib/order-delete'
 import { formatINR } from '@/lib/format'
 import { allowedNext, stages } from '@/lib/order-status'
 
@@ -12,7 +14,7 @@ const tabs = [['unapproved', 'Unapproved'], ['approved', 'Approved'], ['cancelle
 // Approval is stored in cod_whatsapp_status, and applies to online orders as well.
 const tabOf = (o: any) => o.status === 'cancelled' ? 'cancelled' : o.cod_whatsapp_status === 'confirmed' ? 'approved' : 'unapproved'
 
-export default function OrdersGrid({ initialOrders }: { initialOrders: any[] }) {
+export default function OrdersGrid({ initialOrders, canManage }: { initialOrders: any[]; canManage: boolean }) {
   const [rows, setRows] = useState(initialOrders)
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('all')
@@ -33,6 +35,20 @@ export default function OrdersGrid({ initialOrders }: { initialOrders: any[] }) 
     finally { setBusy('') }
   }
 
+  async function remove(o: any) {
+    if (!await confirmAction({ title: `Delete ${o.order_number}?`, text: 'The order and its history will be removed for good.', confirmLabel: 'Delete order', cancelLabel: 'Keep order' })) return
+    setBusy(o.id); setNote('')
+    try {
+      const r = await fetch('/api/orders/' + o.id, { method: 'DELETE' })
+      const d = await r.json()
+      if (!r.ok) throw new Error(d.error ?? 'Delete failed')
+      setRows(old => old.filter(row => row.id !== o.id))
+      setNote('Order deleted.')
+    } catch (e) { setNote(e instanceof Error ? e.message : 'Could not delete the order.') }
+    finally { setBusy('') }
+  }
+  const customerSaved = (saved: CustomerDetails) => setRows(old => old.map(o => o.customer_id === saved.id ? { ...o, customer_profiles: { ...o.customer_profiles, ...saved } } : o))
+
   return <section className="orders-panel">
     <div className="orders-tabs" role="tablist">{tabs.map(([key, label]) => <button type="button" role="tab" key={key} aria-selected={tab === key} className={tab === key ? 'active' : ''} onClick={() => { setTab(key); setFilter('all') }}>{label} <span>{rows.filter(o => tabOf(o) === key).length}</span></button>)}</div>
     <div className="orders-toolbar">
@@ -42,13 +58,14 @@ export default function OrdersGrid({ initialOrders }: { initialOrders: any[] }) 
     </div>
     {note && <p className="notice orders-notice">{note}</p>}
     <div className="orders-list">
-      {list.map(o => <OrderCard key={o.id} order={o} busy={busy === o.id} save={save} />)}
+      {list.map(o => <OrderCard key={o.id} order={o} busy={busy === o.id} save={save} remove={canManage ? remove : undefined} onCustomerSaved={canManage ? customerSaved : undefined} />)}
       {!list.length && <div className="orders-empty"><Package size={25}/><strong>No orders found</strong><span>Try another tab, search or status filter.</span></div>}
     </div>
   </section>
 }
 
-function OrderCard({ order: o, busy, save }: { order: any; busy: boolean; save: (id: string, patch: any) => void }) {
+function OrderCard({ order: o, busy, save, remove, onCustomerSaved }: { order: any; busy: boolean; save: (id: string, patch: any) => void; remove?: (order: any) => void; onCustomerSaved?: (saved: CustomerDetails) => void }) {
+  const [editing, setEditing] = useState(false)
   const [status, setStatus] = useState(o.status)
   const [courier, setCourier] = useState(o.courier_partner ?? '')
   const [tracking, setTracking] = useState(o.tracking_number ?? '')
@@ -79,6 +96,11 @@ function OrderCard({ order: o, busy, save }: { order: any; busy: boolean; save: 
         <span>{o.customer_profiles?.phone || 'Phone not provided'}</span>
         <span>{o.customer_profiles?.email || 'Email not provided'}</span>
         {(o.customer_profiles?.address || o.customer_profiles?.city) && <p>{[o.customer_profiles?.address, o.customer_profiles?.city, o.customer_profiles?.state, o.customer_profiles?.postal_code].filter(Boolean).join(', ')}</p>}
+        {(onCustomerSaved || (remove && canDeleteOrder(o))) && <div className="order-manage">
+          {onCustomerSaved && <button type="button" className="secondary-button" onClick={() => setEditing(true)}>Edit details</button>}
+          {remove && canDeleteOrder(o) && <button type="button" className="danger-button" disabled={busy} onClick={() => remove(o)}>Delete order</button>}
+        </div>}
+        {editing && onCustomerSaved && <CustomerEditor customer={{ id: o.customer_id, full_name: o.customer_profiles?.full_name ?? '', phone: o.customer_profiles?.phone ?? '', address: o.customer_profiles?.address ?? '', city: o.customer_profiles?.city ?? '', state: o.customer_profiles?.state ?? '', postal_code: o.customer_profiles?.postal_code ?? '' }} onSaved={onCustomerSaved} onClose={() => setEditing(false)} />}
       </section>
       <section className="order-info-block order-items-block">
         <h3><Package size={15}/> Items ({items.length})</h3>

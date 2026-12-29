@@ -169,3 +169,11 @@ td code{font-size:10px;color:#6b766d}
 .confirm-dialog-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
 .confirm-dialog button{padding:11px 16px;border-radius:7px;border:1px solid #202e26;background:#fff;font-size:12px;font-weight:700;cursor:pointer}
 .confirm-dialog button.confirm-dialog-yes{background:#202e26;color:#fff}
+
+/* Customer and order management */
+.row-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.row-actions small{color:#a23a31;white-space:normal;max-width:240px}
+.customer-dialog form{padding:24px;display:grid;gap:10px}
+.customer-dialog label{display:grid;gap:4px;font-size:11px;font-weight:600}
+.customer-dialog input{padding:10px;border:1px solid #dfe3dc;border-radius:6px}
+.order-manage{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
