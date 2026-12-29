@@ -159,3 +159,13 @@ td code{font-size:10px;color:#6b766d}
 .orders-tabs button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:9px 16px;font-size:12px;font-weight:600;color:#4b574c;cursor:pointer}
 .orders-tabs button span{margin-left:6px;opacity:.65}
 .orders-tabs button.active{background:#202e26;border-color:#202e26;color:#fff}
+
+/* Confirm popup */
+.confirm-dialog{width:min(400px,calc(100% - 32px));margin:auto;padding:0;border:0;border-radius:12px;box-shadow:0 24px 70px #0004}
+.confirm-dialog::backdrop{background:#0007}
+.confirm-dialog>div{padding:24px}
+.confirm-dialog h2{margin:0 0 10px;font-size:19px}
+.confirm-dialog p{margin:0 0 20px;font-size:13px;line-height:1.6;color:#5e665e}
+.confirm-dialog-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.confirm-dialog button{padding:11px 16px;border-radius:7px;border:1px solid #202e26;background:#fff;font-size:12px;font-weight:700;cursor:pointer}
+.confirm-dialog button.confirm-dialog-yes{background:#202e26;color:#fff}

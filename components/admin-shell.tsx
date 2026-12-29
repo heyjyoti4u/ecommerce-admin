@@ -3,6 +3,7 @@ import Link, { useLinkStatus } from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { LayoutDashboard, Package, ShoppingCart, Users, Boxes, UserCog, LogOut, ExternalLink } from 'lucide-react'
+import { confirmAction } from '@/lib/confirm'
 import { getBrowserSupabase } from '@/lib/supabase/browser'
 
 const nav = [
@@ -17,7 +18,7 @@ const nav = [
 function NavPending(){const {pending}=useLinkStatus();return pending?<i className="nav-pending" aria-label="Loading"/>:null}
 export default function AdminShell({admin,children}:{admin:{name:string;email:string;role:string};children:ReactNode}) {
   const path=usePathname(), router=useRouter()
-  async function signOut(){await getBrowserSupabase().auth.signOut();router.replace('/login');router.refresh()}
+  async function signOut(){if(!await confirmAction({title:'Sign out?',text:'Are you sure you want to sign out?',confirmLabel:'Sign out',cancelLabel:'Stay signed in'}))return;await getBrowserSupabase().auth.signOut();router.replace('/login');router.refresh()}
   return <div className="admin-app">
     <aside className="sidebar">
       <Link href="/dashboard" className="brand"><span className="brand-mark small">O</span><span><b>ORO</b><small>OPERATIONS</small></span></Link>

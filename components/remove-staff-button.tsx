@@ -2,11 +2,12 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 
+import { confirmAction } from '@/lib/confirm'
 export default function RemoveStaffButton({ userId, name }: { userId: string; name: string }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   async function remove() {
-    if (!window.confirm(`Remove dashboard access for ${name}?`)) return
+    if (!await confirmAction({ title: 'Remove access?', text: `${name} will no longer be able to open the dashboard.`, confirmLabel: 'Remove' })) return
     setBusy(true)
     try {
       const response = await fetch('/api/staff', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId }) })
