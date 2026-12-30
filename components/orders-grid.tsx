@@ -77,8 +77,16 @@ function OrderCard({ order: o, busy, save, remove, onCustomerSaved }: { order: a
   const customerName = o.customer_profiles?.full_name ?? 'Customer'
   const orderNumber = o.order_number
   const whatsappUrl = (message: string) => 'https://wa.me/' + (phone.length === 10 ? '91' + phone : phone) + '?text=' + encodeURIComponent(message)
-  const confirmation = 'Hello ' + customerName + ', your ORO order ' + orderNumber + ' has been confirmed. Thank you for shopping with us.'
-  const trackingUpdate = 'Hello ' + customerName + ', your ORO order ' + orderNumber + ' has been shipped via ' + (courier || 'our delivery partner') + '. Tracking ID: ' + (tracking || 'will be shared shortly') + '.'
+  const lines = (o.order_items ?? []).map((i: any) => `• ${i.product_name} (${[i.color, i.size, 'Qty ' + i.quantity].filter(Boolean).join(', ')})`).join('\n')
+  const p = o.customer_profiles
+  const address = [p?.address, p?.city, p?.state, p?.postal_code].filter(Boolean).join(', ') || 'Please share your full delivery address'
+  const total = formatINR(Number(o.total))
+  const payment = o.payment_status === 'paid' ? `${total} (paid)` : o.payment_method === 'cod' ? `${total} (Cash on Delivery)` : `${total} (payment pending)`
+  const details = `*Order ID:* ${orderNumber}\n\n*Items:*\n${lines}\n\n*Total:* ${payment}\n*Delivery address:* ${address}`
+  const confirmation = o.cod_whatsapp_status === 'confirmed'
+    ? `Hello ${customerName},\n\nGreat news! Your *ORO* order is confirmed. ✅\n\n${details}\n\nWe will share the tracking details once it is shipped. Thank you for shopping with ORO!`
+    : `Hello ${customerName},\n\nThank you for choosing *ORO*! We have received your order.\n\n${details}\n\n*Important:* Please check your items, size and address. To confirm, reply:\n*Yes, I confirm my order*\n\nTeam ORO`
+  const trackingUpdate = `Hello ${customerName},\n\nYour *ORO* order is on the way! 🚚\n\n${details}\n\n*Courier:* ${courier || 'Our delivery partner'}\n*Tracking ID:* ${tracking || 'Will be shared shortly'}\n\nPlease keep your phone reachable for the delivery partner.\n\nTeam ORO`
   const message = draft ?? (template === 'confirmation' ? confirmation : template === 'tracking' ? trackingUpdate : '')
   const pick = (next: typeof template) => { setTemplate(next); setDraft(null) }
   const items = o.order_items ?? []
@@ -126,7 +134,7 @@ const approvable = o.status !== 'cancelled'
         <h3><MessageCircle size={15}/> Customer messages</h3>
         {phone.length >= 10 ? <>
           <div className="whatsapp-links">{([['confirmation', 'Order confirmation'], ['tracking', 'Tracking update'], ['custom', 'Write my own']] as const).map(([key, label]) => <button type="button" key={key} aria-pressed={template === key} onClick={() => pick(key)}>{label}</button>)}</div>
-          <label>Message<textarea rows={5} placeholder="Write a message for the customer…" value={message} onChange={e => setDraft(e.target.value)} /></label>
+          <label>Message<textarea rows={12} placeholder="Write a message for the customer…" value={message} onChange={e => setDraft(e.target.value)} /></label>
           {approvable && !approved && <a className="whatsapp-primary" href={whatsappUrl(message)} target="_blank" rel="noreferrer" onClick={approve}><MessageCircle size={15}/> Open WhatsApp and approve</a>}
           <a className="secondary-button" href={whatsappUrl(message)} target="_blank" rel="noreferrer">Open WhatsApp only</a>
           <small>WhatsApp opens with a draft. Send it from the business number 8144850416.</small>
