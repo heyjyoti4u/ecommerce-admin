@@ -182,3 +182,13 @@ td code{font-size:10px;color:#6b766d}
 .toggle{transition:transform .25s cubic-bezier(.3,1.6,.5,1),background-color .2s,color .2s}
 .toggle:active{transform:scale(1.16,.82)}
 @media (prefers-reduced-motion:reduce){.toggle{transition:none}.toggle:active{transform:none}}
+
+.order-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;width:100%;padding:16px 20px;border:0;background:transparent;text-align:left;color:inherit}
+.order-row-main,.order-row-side{display:grid;gap:5px;min-width:0}.order-row-side{justify-items:end}
+.order-row strong{font-size:15px;overflow-wrap:anywhere}.order-row small{font-size:11px;color:var(--muted)}
+.order-chevron{transition:transform .15s}.order-row[aria-expanded=true] .order-chevron{transform:rotate(180deg)}
+.order-row[aria-expanded=true]{border-bottom:1px solid var(--line)}
+.whatsapp-links{flex-wrap:wrap}.whatsapp-links button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:9px 11px;font-size:11px}
+.whatsapp-links button[aria-pressed=true]{background:#263b30;color:#fff}
+@media(max-width:700px){.order-card-body{display:grid;grid-template-columns:minmax(0,1fr)}.order-info-block{border-right:0!important;border-bottom:1px solid var(--line);padding:18px 14px;min-width:0}.order-row{padding:14px 12px;gap:9px}
+.order-info-block input,.order-info-block select,.order-info-block textarea{width:100%;font-size:16px}.order-info-block button,.whatsapp-primary,.order-whatsapp .secondary-button{min-height:44px}.orders-tabs{overflow-x:auto}}

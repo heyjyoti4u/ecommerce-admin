@@ -1,12 +1,12 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { Search, Save, MessageCircle, Package, Truck, UserRound, CalendarDays, IndianRupee } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Search, Save, MessageCircle, Package, Truck, UserRound, CalendarDays, ChevronDown } from 'lucide-react'
 import { confirmAction } from '@/lib/confirm'
 import CustomerEditor, { type CustomerDetails } from '@/components/customer-editor'
 import { canDeleteOrder } from '@/lib/order-delete'
 import { formatINR } from '@/lib/format'
-import { allowedNext, stages } from '@/lib/order-status'
+import { blockedReason, stages } from '@/lib/order-status'
 
 const labels: Record<string, string> = { pending_payment: 'Payment pending', confirmed: 'Accepted', processing: 'Processing', shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled' }
 
@@ -69,27 +69,32 @@ function OrderCard({ order: o, busy, save, remove, onCustomerSaved }: { order: a
   const [status, setStatus] = useState(o.status)
   const [courier, setCourier] = useState(o.courier_partner ?? '')
   const [tracking, setTracking] = useState(o.tracking_number ?? '')
-  const [customMessage, setCustomMessage] = useState('')
+  const [open, setOpen] = useState(false)
+  const [template, setTemplate] = useState<'confirmation' | 'tracking' | 'custom'>('confirmation')
+  const [draft, setDraft] = useState<string | null>(null)
+  useEffect(() => setStatus(o.status), [o.status])
   const phone = String(o.customer_profiles?.phone ?? '').replace(/\D/g, '')
   const customerName = o.customer_profiles?.full_name ?? 'Customer'
   const orderNumber = o.order_number
   const whatsappUrl = (message: string) => 'https://wa.me/' + (phone.length === 10 ? '91' + phone : phone) + '?text=' + encodeURIComponent(message)
   const confirmation = 'Hello ' + customerName + ', your ORO order ' + orderNumber + ' has been confirmed. Thank you for shopping with us.'
   const trackingUpdate = 'Hello ' + customerName + ', your ORO order ' + orderNumber + ' has been shipped via ' + (courier || 'our delivery partner') + '. Tracking ID: ' + (tracking || 'will be shared shortly') + '.'
-  const custom = customMessage.trim()
+  const message = draft ?? (template === 'confirmation' ? confirmation : template === 'tracking' ? trackingUpdate : '')
+  const pick = (next: typeof template) => { setTemplate(next); setDraft(null) }
   const items = o.order_items ?? []
   const approved = o.cod_whatsapp_status === 'confirmed'
-  const approvable = !['cancelled', 'pending_payment'].includes(o.status)
-  // Sending the confirmation or tracking update approves the order. Courier and
-  // tracking are saved too, so they survive the card moving to the other tab.
-  const approve = () => { if (approvable && !approved && !busy) save(o.id, { cod_whatsapp_status: 'confirmed', courier_partner: courier, tracking_number: tracking }) }
+  // A COD order still marked payment pending is accepted as it is approved.
+  const accept = o.status === 'pending_payment' && o.payment_method === 'cod'
+  const approvable = o.status !== 'cancelled' && (o.status !== 'pending_payment' || accept)
+  const approve = () => { if (approvable && !approved && !busy) save(o.id, { cod_whatsapp_status: 'confirmed', courier_partner: courier, tracking_number: tracking, ...(accept ? { status: 'confirmed' } : {}) }) }
 
   return <article className="order-card">
-    <div className="order-card-head">
-      <div><span className="order-kicker">ORDER</span><h2>{orderNumber}</h2><span className="order-date"><CalendarDays size={13}/>{new Date(o.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span></div>
-      <div className="order-total"><span>ORDER TOTAL</span><strong>{formatINR(Number(o.total))}</strong><span className="pill">{String(o.payment_method).toUpperCase()} · {o.payment_status}</span></div>
-    </div>
-    <div className="order-card-body">
+    <button type="button" className="order-row" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <span className="order-row-main"><strong>{customerName}</strong><small>{orderNumber} · {items.length} {items.length === 1 ? 'item' : 'items'}</small><small><CalendarDays size={12}/> {new Date(o.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</small></span>
+      <span className="order-row-side"><strong>{formatINR(Number(o.total))}</strong><span className="pill">{labels[o.status] ?? o.status}</span><small>{String(o.payment_method).toUpperCase()} · {o.payment_status}</small></span>
+      <ChevronDown className="order-chevron" size={18}/>
+    </button>
+    {open &&     <div className="order-card-body">
       <section className="order-info-block">
         <h3><UserRound size={15}/> Customer</h3>
         <strong>{customerName}</strong>
@@ -108,7 +113,7 @@ function OrderCard({ order: o, busy, save, remove, onCustomerSaved }: { order: a
       </section>
       <section className="order-info-block order-fulfilment">
         <h3><Truck size={15}/> Fulfilment</h3>
-        <label>Status<select value={status} onChange={e => setStatus(e.target.value)}>{stages.filter(s => s === o.status || allowedNext[o.status]?.includes(s)).map(s => <option key={s} value={s}>{labels[s]}</option>)}</select></label>
+        <label>Status<select value={status} onChange={e => setStatus(e.target.value)}>{stages.map(s => { const why = blockedReason(o, s); return <option key={s} value={s} disabled={!!why}>{labels[s]}{why ? ` (${why})` : ''}</option> })}</select></label>
         <label>Courier partner<input placeholder="e.g. Delhivery" value={courier} onChange={e => setCourier(e.target.value)} /></label>
         <label>Tracking number<input placeholder="Enter tracking ID" value={tracking} onChange={e => setTracking(e.target.value)} /></label>
         <button className="primary-button order-save" disabled={busy} onClick={async () => {
@@ -120,13 +125,15 @@ function OrderCard({ order: o, busy, save, remove, onCustomerSaved }: { order: a
       <section className="order-info-block order-whatsapp">
         <h3><MessageCircle size={15}/> Customer messages</h3>
         {phone.length >= 10 ? <>
-          <div className="whatsapp-links"><a href={whatsappUrl(confirmation)} target="_blank" rel="noreferrer" onClick={approve}>Order confirmation</a><a href={whatsappUrl(trackingUpdate)} target="_blank" rel="noreferrer" onClick={approve}>Tracking update</a></div>
-          <label>Custom message<textarea rows={3} placeholder="Write a message for the customer…" value={customMessage} onChange={e => setCustomMessage(e.target.value)} /></label>
-          <a className="whatsapp-primary" href={whatsappUrl(custom || confirmation)} target="_blank" rel="noreferrer" onClick={custom ? undefined : approve}><MessageCircle size={15}/> Open WhatsApp</a>
-          <small>WhatsApp opens with a draft. Send it manually from the business number 8144850416.</small>
+          <div className="whatsapp-links">{([['confirmation', 'Order confirmation'], ['tracking', 'Tracking update'], ['custom', 'Write my own']] as const).map(([key, label]) => <button type="button" key={key} aria-pressed={template === key} onClick={() => pick(key)}>{label}</button>)}</div>
+          <label>Message<textarea rows={5} placeholder="Write a message for the customer…" value={message} onChange={e => setDraft(e.target.value)} /></label>
+          {approvable && !approved && <a className="whatsapp-primary" href={whatsappUrl(message)} target="_blank" rel="noreferrer" onClick={approve}><MessageCircle size={15}/> Open WhatsApp and approve</a>}
+          <a className="secondary-button" href={whatsappUrl(message)} target="_blank" rel="noreferrer">Open WhatsApp only</a>
+          <small>WhatsApp opens with a draft. Send it from the business number 8144850416.</small>
         </> : <span className="cell-sub">Customer phone number is unavailable.</span>}
-        {approvable && <div className="cod-confirm-row"><span className={approved ? 'cod-state confirmed' : 'cod-state'}>{approved ? 'Approved' : 'Not approved'}</span><button className="secondary-button" type="button" disabled={busy} onClick={() => approved ? save(o.id, { cod_whatsapp_status: 'pending' }) : approve()}>{approved ? 'Undo' : 'Customer messaged · Approve'}</button></div>}
+        {approvable ? <div className="cod-confirm-row"><span className={approved ? 'cod-state confirmed' : 'cod-state'}>{approved ? 'Approved' : 'Not approved'}</span><button className="secondary-button" type="button" disabled={busy} onClick={() => approved ? save(o.id, { cod_whatsapp_status: 'pending' }) : approve()}>{approved ? 'Undo' : 'Approve without message'}</button></div>
+          : o.status === 'pending_payment' && <p className="cell-sub">This order can be approved once its payment is received.</p>}
       </section>
-    </div>
+    </div>}
   </article>
 }
