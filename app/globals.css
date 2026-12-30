@@ -192,5 +192,6 @@ td code{font-size:10px;color:#6b766d}
 .whatsapp-links button[aria-pressed=true]{background:#263b30;color:#fff}
 @media(max-width:700px){.order-card-body{display:grid;grid-template-columns:minmax(0,1fr)}.order-info-block{border-right:0!important;border-bottom:1px solid var(--line);padding:18px 14px;min-width:0}.order-row{padding:14px 12px;gap:9px}
 .order-info-block input,.order-info-block select,.order-info-block textarea{width:100%;font-size:16px}.order-info-block button,.whatsapp-primary,.order-whatsapp .secondary-button{min-height:44px}.orders-tabs{overflow-x:auto}}
-html{scrollbar-gutter:stable}
+html{scrollbar-width:none}
+html::-webkit-scrollbar{display:none}
 .order-row small{display:flex;align-items:center;gap:5px}
