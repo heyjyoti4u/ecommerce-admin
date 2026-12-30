@@ -85,7 +85,7 @@ function OrderCard({ order: o, busy, save, remove, onCustomerSaved }: { order: a
   const approved = o.cod_whatsapp_status === 'confirmed'
   // A COD order still marked payment pending is accepted as it is approved.
   const accept = o.status === 'pending_payment' && o.payment_method === 'cod'
-  const approvable = o.status !== 'cancelled' && (o.status !== 'pending_payment' || accept)
+const approvable = o.status !== 'cancelled'
   const approve = () => { if (approvable && !approved && !busy) save(o.id, { cod_whatsapp_status: 'confirmed', courier_partner: courier, tracking_number: tracking, ...(accept ? { status: 'confirmed' } : {}) }) }
 
   return <article className="order-card">
@@ -131,8 +131,7 @@ function OrderCard({ order: o, busy, save, remove, onCustomerSaved }: { order: a
           <a className="secondary-button" href={whatsappUrl(message)} target="_blank" rel="noreferrer">Open WhatsApp only</a>
           <small>WhatsApp opens with a draft. Send it from the business number 8144850416.</small>
         </> : <span className="cell-sub">Customer phone number is unavailable.</span>}
-        {approvable ? <div className="cod-confirm-row"><span className={approved ? 'cod-state confirmed' : 'cod-state'}>{approved ? 'Approved' : 'Not approved'}</span><button className="secondary-button" type="button" disabled={busy} onClick={() => approved ? save(o.id, { cod_whatsapp_status: 'pending' }) : approve()}>{approved ? 'Undo' : 'Approve without message'}</button></div>
-          : o.status === 'pending_payment' && <p className="cell-sub">This order can be approved once its payment is received.</p>}
+                {approvable ? <div className="cod-confirm-row"><span className={approved ? 'cod-state confirmed' : 'cod-state'}>{approved ? 'Approved' : 'Not approved'}</span><button className="secondary-button" type="button" disabled={busy} onClick={() => approved ? save(o.id, { cod_whatsapp_status: 'pending' }) : approve()}>{approved ? 'Undo' : 'Move to Approved'}</button></div> : null}
       </section>
     </div>}
   </article>
