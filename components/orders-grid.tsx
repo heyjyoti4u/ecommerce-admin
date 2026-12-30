@@ -82,7 +82,8 @@ function OrderCard({ order: o, busy, save, remove, onCustomerSaved }: { order: a
   const address = [p?.address, p?.city, p?.state, p?.postal_code].filter(Boolean).join(', ') || 'Please share your full delivery address'
   const total = formatINR(Number(o.total))
   const payment = o.payment_status === 'paid' ? `${total} (paid)` : o.payment_method === 'cod' ? `${total} (Cash on Delivery)` : `${total} (payment pending)`
-  const details = `*Order ID:* ${orderNumber}\n\n*Items:*\n${lines}\n\n*Total:* ${payment}\n*Delivery address:* ${address}`
+  const accountUrl = (process.env.NEXT_PUBLIC_STORE_URL || 'https://ecommerce-store-development.jyotimohanty289.workers.dev').replace(/\/$/, '') + '/account'
+  const details = `*Order ID:* ${orderNumber}\n\n*Items:*\n${lines}\n\n*Total:* ${payment}\n*Delivery address:* ${address}\n\n*Track your order:* ${accountUrl}`
   const confirmation = o.cod_whatsapp_status === 'confirmed'
     ? `Hello ${customerName},\n\nGreat news! Your *ORO* order is confirmed. ✅\n\n${details}\n\nWe will share the tracking details once it is shipped. Thank you for shopping with ORO!`
     : `Hello ${customerName},\n\nThank you for choosing *ORO*! We have received your order.\n\n${details}\n\n*Important:* Please check your items, size and address. To confirm, reply:\n*Yes, I confirm my order*\n\nTeam ORO`
