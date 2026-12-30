@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/auth'
 import { getAdminSupabase } from '@/lib/supabase/admin'
-import { allowedNext as allowed, stages as valid } from '@/lib/order-status'
+import { blockedReason, stages as valid } from '@/lib/order-status'
 import { canDeleteOrder } from '@/lib/order-delete'
 import { ensureFullRefund, hasLivePayment, refundsConfigured } from '@/lib/razorpay'
 export async function PATCH(request:Request,{params}:{params:Promise<{id:string}>}) {
@@ -30,18 +30,14 @@ export async function PATCH(request:Request,{params}:{params:Promise<{id:string}
     }
     if (!current) return NextResponse.json({ error: 'Order not found. Refresh the orders list and try again.' }, { status: 404 })
 
-    if (body.status !== undefined && current.status !== body.status && !allowed[current.status]?.includes(body.status)) {
-      return NextResponse.json({ error: `Cannot change ${current.status} to ${body.status}` }, { status: 409 })
-    }
-    if (body.status === 'confirmed' && current.payment_method === 'upi' && current.payment_status !== 'paid') {
-      return NextResponse.json({ error: 'Online order cannot be accepted until payment is confirmed.' }, { status: 409 })
-    }
+    const blocked = body.status === undefined ? '' : blockedReason(current, body.status)
+    if (blocked) return NextResponse.json({ error: `Cannot change status: ${blocked}.` }, { status: 409 })
 
     const patch: Record<string, string> = {}
     if (body.status !== undefined) patch.status = body.status
     const changing = body.status !== undefined && body.status !== current.status
     if (whatsappStatus !== undefined) {
-      if (whatsappStatus === 'confirmed' && ['cancelled', 'pending_payment'].includes(current.status)) {
+      if (whatsappStatus === 'confirmed' && ['cancelled', 'pending_payment'].includes(body.status ?? current.status)) {
         return NextResponse.json({ error: 'A cancelled or unpaid order cannot be approved.' }, { status: 409 })
       }
       patch.cod_whatsapp_status = whatsappStatus

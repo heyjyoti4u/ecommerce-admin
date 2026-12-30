@@ -1,112 +1,75 @@
 import { NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/auth'
 import { getAdminSupabase } from '@/lib/supabase/admin'
-import { blockedReason, stages as valid } from '@/lib/order-status'
-import { canDeleteOrder } from '@/lib/order-delete'
-import { ensureFullRefund, hasLivePayment, refundsConfigured } from '@/lib/razorpay'
-export async function PATCH(request:Request,{params}:{params:Promise<{id:string}>}) {
-  try {
-    const admin = await requireAdmin()
-    const { id } = await params
-    const body = await request.json()
-    const db = getAdminSupabase()
 
-    const whatsappStatus = body.cod_whatsapp_status
-    if (body.status !== undefined && !valid.includes(body.status)) return NextResponse.json({ error: 'Invalid order status' }, { status: 400 })
-    if (whatsappStatus !== undefined && !['pending','confirmed'].includes(whatsappStatus)) return NextResponse.json({ error: 'Invalid WhatsApp confirmation status' }, { status: 400 })
-    if (body.status === undefined && whatsappStatus === undefined && body.courier_partner === undefined && body.tracking_number === undefined) return NextResponse.json({ error: 'No order changes supplied' }, { status: 400 })
-
-    // Keep this lookup independent of optional fulfilment timestamp columns so
-    // older databases still return the real order instead of a misleading 404.
-    const { data: current, error: lookupError } = await db
-      .from('orders')
-      .select('id,order_number,total,status,payment_status,payment_method,cod_whatsapp_status,razorpay_payment_id')
-      .eq('id', id)
-      .maybeSingle()
-
-    if (lookupError) {
-      console.error('[admin/orders] Order lookup failed:', lookupError.message)
-      return NextResponse.json({ error: 'Could not load this order. Check the orders table schema and admin database connection.' }, { status: 500 })
-    }
-    if (!current) return NextResponse.json({ error: 'Order not found. Refresh the orders list and try again.' }, { status: 404 })
-
-    const blocked = body.status === undefined ? '' : blockedReason(current, body.status)
-    if (blocked) return NextResponse.json({ error: `Cannot change status: ${blocked}.` }, { status: 409 })
-
-    const patch: Record<string, string> = {}
-    if (body.status !== undefined) patch.status = body.status
-    const changing = body.status !== undefined && body.status !== current.status
-    if (whatsappStatus !== undefined) {
-      if (whatsappStatus === 'confirmed' && ['cancelled', 'pending_payment'].includes(body.status ?? current.status)) {
-        return NextResponse.json({ error: 'A cancelled or unpaid order cannot be approved.' }, { status: 409 })
-      }
-      patch.cod_whatsapp_status = whatsappStatus
-    }
-    if (body.courier_partner !== undefined) patch.courier_partner = String(body.courier_partner).slice(0, 120)
-    if (body.tracking_number !== undefined) patch.tracking_number = String(body.tracking_number).slice(0, 160)
-    if (body.status === 'shipped' && !patch.tracking_number?.trim()) {
-      return NextResponse.json({ error: 'Add tracking ID before marking shipped.' }, { status: 400 })
-    }
-
-    if (changing && body.status === 'delivered' && current.payment_method === 'cod' && current.payment_status === 'pending') {
-      patch.payment_status = 'paid' // cash was collected at the door
-    }
-    if (changing && body.status === 'cancelled') {
-      patch.cancelled_at = new Date().toISOString()
-      patch.cancellation_reason = 'Cancelled by the store'
-      const owesRefund = ['paid', 'refund_pending'].includes(current.payment_status) && current.payment_method !== 'cod'
-      if (owesRefund) {
-        if (admin.role !== 'owner' && admin.role !== 'admin') return NextResponse.json({ error: 'Only an owner or admin can cancel a paid order.' }, { status: 403 })
-        if (!current.razorpay_payment_id || !refundsConfigured()) {
-          return NextResponse.json({ error: 'This order is paid and cannot be refunded from here. Add the Razorpay keys to the admin app first.' }, { status: 409 })
-        }
-        const refund = await ensureFullRefund(current.razorpay_payment_id, Math.round(Number(current.total) * 100), current)
-        if (!['processed', 'pending'].includes(refund.status)) return NextResponse.json({ error: 'Razorpay has not confirmed the refund. The order was not cancelled.' }, { status: 502 })
-        patch.payment_status = refund.status === 'processed' ? 'refunded' : 'refund_pending'
-        patch.refund_id = refund.id
-      } else if (current.payment_method === 'upi' && current.payment_status === 'pending') {
-        patch.payment_status = 'failed'
-      }
-    }
-
-    // Only write if nobody changed the order meanwhile, so a cancelled order is never revived.
-    const { data: order, error: updateError } = await db
-      .from('orders')
-      .update(patch)
-      .eq('id', id)
-      .eq('status', current.status)
-      .eq('payment_status', current.payment_status)
-      .select('id,order_number,status,payment_status,payment_method,cod_whatsapp_status,total,tracking_number,courier_partner,created_at')
-      .maybeSingle()
-
-    if (updateError) {
-      console.error('[admin/orders] Order update failed:', updateError.message)
-      return NextResponse.json({ error: 'Order update failed. Please check the orders table permissions and columns.' }, { status: 500 })
-    }
-    if (!order) return NextResponse.json({ error: 'This order changed while you were editing it. Refresh and try again.' }, { status: 409 })
-    return NextResponse.json({ ok: true, order, updatedBy: admin.id })
-  } catch (e) {
-    const message = e instanceof Error ? e.message : 'Could not update order'
-    return NextResponse.json({ error: message }, { status: message === 'UNAUTHORIZED' ? 401 : 400 })
-  }
+const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
+const problem = (cause: unknown) => {
+  if (cause instanceof Error && cause.message === 'UNAUTHORIZED') return fail('UNAUTHORIZED', 401)
+  console.error('[admin/staff]', cause instanceof Error ? cause.message : cause)
+  return fail('Could not update staff access.', 400)
 }
 
-export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const admin = await requireAdmin()
-    if (admin.role !== 'owner' && admin.role !== 'admin') return NextResponse.json({ error: 'Only an owner or admin can delete orders.' }, { status: 403 })
-    const { id } = await params
-    const db = getAdminSupabase()
-    const { data: order, error } = await db.from('orders').select('id,status,payment_status,razorpay_order_id').eq('id', id).maybeSingle()
-    if (error) return NextResponse.json({ error: 'Could not load this order.' }, { status: 500 })
-    if (!order) return NextResponse.json({ error: 'Order not found.' }, { status: 404 })
-    if (!canDeleteOrder(order)) return NextResponse.json({ error: 'Cancel the order first. Paid orders are refunded when cancelled.' }, { status: 409 })
-    if (await hasLivePayment(order.razorpay_order_id)) return NextResponse.json({ error: 'Razorpay shows money on this order. Refund it before deleting.' }, { status: 409 })
-    const { error: deleteError } = await db.from('orders').delete().eq('id', id).eq('status', 'cancelled').eq('payment_status', order.payment_status)
-    if (deleteError) return NextResponse.json({ error: 'Could not delete this order.' }, { status: 500 })
-    return NextResponse.json({ ok: true })
-  } catch (e) {
-    const message = e instanceof Error ? e.message : 'Could not delete the order'
-    return NextResponse.json({ error: message }, { status: message === 'UNAUTHORIZED' ? 401 : 400 })
+async function findUser(email: string) {
+  const db = getAdminSupabase()
+  for (let page = 1; page <= 100; page += 1) {
+    const { data, error } = await db.auth.admin.listUsers({ page, perPage: 1000 })
+    if (error) throw error
+    const user = data.users.find((entry) => entry.email?.toLowerCase() === email)
+    if (user || data.users.length < 1000) return user ?? null
   }
+  return null
+}
+
+/** Gives dashboard access, creating the sign-in or setting its password when one is given. */
+export async function POST(request: Request) {
+  try {
+    const actor = await requireAdmin()
+    if (actor.role !== 'owner' && actor.role !== 'admin') return fail('Only an owner or admin can add staff.', 403)
+    const body = await request.json()
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+    const password = typeof body.password === 'string' ? body.password : ''
+    const role = body.role === 'admin' ? 'admin' : 'staff'
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Enter a valid staff email.', 400)
+    if (password && (password.length < 10 || password.length > 72)) return fail('Use a password of 10 to 72 characters.', 400)
+
+    const db = getAdminSupabase()
+    let user = await findUser(email)
+    const { data: existing } = user ? await db.from('admin_users').select('role').eq('user_id', user.id).maybeSingle() : { data: null }
+    const self = user?.id === actor.id
+    // Only an owner manages owners and admins, and nobody changes their own role.
+    if (actor.role !== 'owner' && !self && (role === 'admin' || existing?.role === 'owner' || existing?.role === 'admin')) {
+      return fail('Only the owner can manage admins.', 403)
+    }
+    if (!user) {
+      if (!password) return fail('This email has no account yet. Enter a password to create one.', 404)
+      const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true })
+      if (error) throw error
+      user = data.user
+    } else if (password) {
+      const { error } = await db.auth.admin.updateUserById(user.id, { password })
+      if (error) throw error
+    }
+    if (!self && existing?.role !== 'owner') {
+      const { error } = await db.from('admin_users').upsert({ user_id: user.id, role }, { onConflict: 'user_id' })
+      if (error) throw error
+    }
+    return NextResponse.json({ ok: true, message: self ? 'Your password was updated.' : `Staff access saved for ${email}.` })
+  } catch (cause) { return problem(cause) }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const actor = await requireAdmin()
+    if (actor.role !== 'owner' && actor.role !== 'admin') return fail('Only an owner or admin can remove staff.', 403)
+    const { userId } = await request.json()
+    if (typeof userId !== 'string' || !userId) return fail('Choose a staff member.', 400)
+    if (userId === actor.id) return fail('You cannot remove your own access.', 400)
+    const db = getAdminSupabase()
+    const { data: target } = await db.from('admin_users').select('role').eq('user_id', userId).maybeSingle()
+    if (!target) return fail('That person has no access.', 404)
+    if (target.role === 'owner' || (target.role === 'admin' && actor.role !== 'owner')) return fail('Only the owner can remove admins.', 403)
+    const { error } = await db.from('admin_users').delete().eq('user_id', userId)
+    if (error) throw error
+    return NextResponse.json({ ok: true })
+  } catch (cause) { return problem(cause) }
 }
