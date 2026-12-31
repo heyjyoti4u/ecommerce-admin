@@ -2,13 +2,14 @@
 import Link, { useLinkStatus } from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import type { ReactNode } from 'react'
-import { LayoutDashboard, Package, ShoppingCart, Users, Boxes, UserCog, LogOut, ExternalLink } from 'lucide-react'
+import { LayoutDashboard, Package, ShoppingCart, Users, Boxes, UserCog, LogOut, ExternalLink, Images } from 'lucide-react'
 import { confirmAction } from '@/lib/confirm'
 import { getBrowserSupabase } from '@/lib/supabase/browser'
 
 const nav = [
   { href:'/dashboard', label:'Overview', icon:LayoutDashboard },
   { href:'/products', label:'Products', icon:Package },
+  { href:'/campaigns', label:'Shop the look', icon:Images },
   { href:'/orders', label:'Orders', icon:ShoppingCart },
   { href:'/inventory', label:'Inventory', icon:Boxes },
   { href:'/customers', label:'Customers', icon:Users },

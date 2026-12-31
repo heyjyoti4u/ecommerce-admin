@@ -195,3 +195,20 @@ td code{font-size:10px;color:#6b766d}
 html{scrollbar-width:none}
 html::-webkit-scrollbar{display:none}
 .order-row small{display:flex;align-items:center;gap:5px}
+/* Shop the look */
+.look-list{display:grid;gap:10px;margin-top:16px}
+.look-list article{display:flex;align-items:center;gap:12px;padding:10px;background:#fff;border:1px solid #e5e5e5;border-radius:10px}
+.look-list img,.look-list video,.look-empty{width:64px;height:80px;object-fit:cover;border-radius:6px;background:#f1f1f1;font-size:10px;display:grid;place-items:center}
+.look-list article>div:not(.look-empty){flex:1;min-width:0;display:grid;gap:4px}
+.look-picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;max-height:320px;overflow:auto;margin-top:10px}
+.look-picker label{display:grid;gap:6px;padding:8px;border:1px solid #e5e5e5;border-radius:8px;font-size:12px;cursor:pointer}
+.look-picker label.on{border-color:#111}
+.look-picker input{width:16px;height:16px}
+.look-picker img{width:100%;aspect-ratio:3/4;object-fit:contain;background:#f6f6f6}
+.look-chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.look-chips>span{display:inline-flex;gap:2px}
+.look-canvas{position:relative;display:inline-block;max-width:100%}
+.look-canvas img{display:block;max-width:min(560px,100%);height:auto}
+.look-canvas.placing img{cursor:crosshair}
+.look-canvas i{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:#111;color:#fff;border:2px solid #fff;font:700 11px/20px sans-serif;text-align:center;pointer-events:none}
+.look-preview{max-width:min(360px,100%);display:block;margin:10px 0}
