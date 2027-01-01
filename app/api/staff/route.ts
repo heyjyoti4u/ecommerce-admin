@@ -5,8 +5,10 @@ import { getAdminSupabase } from '@/lib/supabase/admin'
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
 const problem = (cause: unknown) => {
   if (cause instanceof Error && cause.message === 'UNAUTHORIZED') return fail('UNAUTHORIZED', 401)
-  console.error('[admin/staff]', cause instanceof Error ? cause.message : cause)
-  return fail('Could not update staff access.', 400)
+  // Database errors are plain objects, not Error instances. Only signed-in staff reach this point.
+  const reason = (cause as { message?: string } | null)?.message
+  console.error('[admin/staff]', reason ?? cause)
+  return fail(reason ? `Could not update staff access: ${reason}` : 'Could not update staff access.', 400)
 }
 
 async function findUser(email: string) {
