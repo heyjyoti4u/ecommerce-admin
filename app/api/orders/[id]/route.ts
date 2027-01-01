@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server'
+import { NextResponse, after } from 'next/server'
+import { sendShippedEmail } from '@/lib/order-email'
 import { requireAdmin } from '@/lib/auth'
 import { getAdminSupabase } from '@/lib/supabase/admin'
 import { blockedReason, stages as valid } from '@/lib/order-status'
@@ -84,6 +85,7 @@ export async function PATCH(request:Request,{params}:{params:Promise<{id:string}
       return NextResponse.json({ error: 'Order update failed. Please check the orders table permissions and columns.' }, { status: 500 })
     }
     if (!order) return NextResponse.json({ error: 'This order changed while you were editing it. Refresh and try again.' }, { status: 409 })
+    if (changing && order.status === 'shipped') after(() => sendShippedEmail(id))
     return NextResponse.json({ ok: true, order, updatedBy: admin.id })
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Could not update order'
