@@ -1,4 +1,5 @@
 'use client'
+import { useRouter } from 'next/navigation'
 
 import { useEffect, useMemo, useState } from 'react'
 import { Search, Save, MessageCircle, Package, Truck, UserRound, CalendarDays, ChevronDown } from 'lucide-react'
@@ -15,6 +16,7 @@ const tabs = [['unapproved', 'Unapproved'], ['approved', 'Approved'], ['cancelle
 const tabOf = (o: any) => o.status === 'cancelled' ? 'cancelled' : o.cod_whatsapp_status === 'confirmed' ? 'approved' : 'unapproved'
 
 export default function OrdersGrid({ initialOrders, canManage }: { initialOrders: any[]; canManage: boolean }) {
+  const router = useRouter()
   const [rows, setRows] = useState(initialOrders)
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('all')
@@ -30,7 +32,7 @@ export default function OrdersGrid({ initialOrders, canManage }: { initialOrders
       const d = await r.json()
       if (!r.ok) throw new Error(d.error ?? 'Save failed')
       setRows(old => old.map(o => o.id === id ? { ...o, ...d.order } : o))
-      setNote('Order updated successfully.')
+      setNote('Order updated successfully.'); router.refresh()
     } catch (e) { setNote(e instanceof Error ? e.message : 'Could not save order.') }
     finally { setBusy('') }
   }
@@ -43,11 +45,11 @@ export default function OrdersGrid({ initialOrders, canManage }: { initialOrders
       const d = await r.json()
       if (!r.ok) throw new Error(d.error ?? 'Delete failed')
       setRows(old => old.filter(row => row.id !== o.id))
-      setNote('Order deleted.')
+      setNote('Order deleted.'); router.refresh()
     } catch (e) { setNote(e instanceof Error ? e.message : 'Could not delete the order.') }
     finally { setBusy('') }
   }
-  const customerSaved = (saved: CustomerDetails) => setRows(old => old.map(o => o.customer_id === saved.id ? { ...o, customer_profiles: { ...o.customer_profiles, ...saved } } : o))
+  const customerSaved = (saved: CustomerDetails) => { setRows(old => old.map(o => o.customer_id === saved.id ? { ...o, customer_profiles: { ...o.customer_profiles, ...saved } } : o)); router.refresh() }
 
   return <section className="orders-panel">
     <div className="orders-tabs" role="tablist">{tabs.map(([key, label]) => <button type="button" role="tab" key={key} aria-selected={tab === key} className={tab === key ? 'active' : ''} onClick={() => { setTab(key); setFilter('all') }}>{label} <span>{rows.filter(o => tabOf(o) === key).length}</span></button>)}</div>

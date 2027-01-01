@@ -2,6 +2,8 @@ import type { NextConfig } from 'next'
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // A screen opened in the last 30 seconds comes back instantly; edits call router.refresh().
+  experimental: { staleTimes: { dynamic: 30 } },
   async headers() {
     return [{
       source: '/(.*)',

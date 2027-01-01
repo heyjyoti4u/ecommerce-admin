@@ -17,8 +17,11 @@ export const getCurrentAdmin = cache(async () => {
       },
     },
   })
-  const { data: { user }, error } = await authClient.auth.getUser()
-  if (error || !user) return null
+  // getClaims checks the token on this server when the project signs with asymmetric keys,
+  // and asks Supabase (as getUser did) when it does not.
+  const { data, error } = await authClient.auth.getClaims()
+  if (error || !data?.claims?.sub) return null
+  const user = { id: data.claims.sub, email: data.claims.email }
 
   const admin = getAdminSupabase()
   const [{ data: staff }, { data: profile }] = await Promise.all([
