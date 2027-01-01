@@ -12,8 +12,8 @@ export default async function StaffPage() {
   const db = getAdminSupabase()
   const { data, error } = await db.from('admin_users').select('user_id,role,created_at').order('created_at')
   if (error) throw new Error(error.message)
-  const { data: profiles } = await db.from('customer_profiles').select('user_id,email').in('user_id', (data ?? []).map((row) => row.user_id))
-  const emails = new Map((profiles ?? []).map((row) => [row.user_id, row.email]))
+  // The sign-in record holds the email; not every staff account has a customer profile.
+  const emails = new Map(await Promise.all((data ?? []).map(async (row) => [row.user_id, (await db.auth.admin.getUserById(row.user_id)).data.user?.email] as const)))
   return <div className="page-wrap">
     <div className="page-heading"><div><p className="eyebrow">ACCESS CONTROL</p><h1>Staff access</h1><p className="muted">Manage who can use ORO Operations.</p></div></div>
     <section className="panel" style={{ padding: 22, marginBottom: 18 }}><h2 style={{ fontFamily: 'Georgia', fontWeight: 400 }}>Add or update a staff member</h2><StaffInviteForm /></section>
