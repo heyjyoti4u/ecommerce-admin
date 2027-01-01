@@ -1,9 +1,9 @@
-const CACHE_NAME = 'oro-admin-shell-v1'
+const CACHE_NAME = 'oro-admin-shell-v2'
 const OFFLINE_URL = '/offline'
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll([OFFLINE_URL, '/icons/oro.svg', '/icons/oro-app-icon.png']))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll([OFFLINE_URL, '/icons/oro.svg', '/icons/icon-192.png']))
   )
   self.skipWaiting()
 })

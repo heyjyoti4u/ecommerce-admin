@@ -33,8 +33,8 @@ export default async function DashboardPage() {
       <Metric title="Low-stock variants" value={String(lowStock??0)} icon={<Boxes/>}/>
     </div>
     <section className="panel"><div className="panel-head"><div><h2>Recent orders</h2><p>Latest customer activity</p></div><a className="text-link" href="/orders">View all orders →</a></div>
-      <div className="table-scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Total</th><th>Payment</th><th>Status</th></tr></thead><tbody>
-      {(recent??[]).map((o:any)=><tr key={o.id}><td><b>{o.order_number}</b></td><td>{o.customer_profiles?.full_name??o.customer_profiles?.email??'Customer'}</td><td>{new Date(o.created_at).toLocaleDateString('en-IN')}</td><td>{formatINR(Number(o.total))}</td><td><span className="pill">{o.payment_status}</span></td><td><span className="pill">{o.status}</span></td></tr>)}
+      <div className="table-scroll"><table className="cards"><thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Total</th><th>Payment</th><th>Status</th></tr></thead><tbody>
+      {(recent??[]).map((o:any)=><tr key={o.id}><td className="card-title"><b>{o.order_number}</b></td><td data-label="Customer">{o.customer_profiles?.full_name??o.customer_profiles?.email??'Customer'}</td><td data-label="Date">{new Date(o.created_at).toLocaleDateString('en-IN')}</td><td data-label="Total">{formatINR(Number(o.total))}</td><td data-label="Payment"><span className="pill">{o.payment_status}</span></td><td data-label="Status"><span className="pill">{o.status}</span></td></tr>)}
       {!recent?.length&&<tr><td colSpan={6} className="empty">No orders yet.</td></tr>}</tbody></table></div>
     </section>
   </div>
